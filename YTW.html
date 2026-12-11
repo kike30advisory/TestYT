@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi historial de vídeos</title>
+<meta name="claude:search" content="Página personal que muestra un historial de vídeos vistos como cuadrícula de miniaturas agrupadas por día. Cada miniatura se convierte en reproductor al tocarla. Incluye buscador, filtro por canal y opción sin repetidos.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f2,#111113);--card:light-dark(#fff,#1c1c20);--ink:light-dark(#16161a,#f1f0ec);--mute:light-dark(#5d5d66,#a3a3ad);--line:light-dark(#e3e1dc,#2c2c33);--acc:#e5322d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button,select,input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#16161a;color:#f1f0ec;padding:28px 0 22px}
+header h1{font-size:clamp(30px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800}
+header p{margin:0;color:#b9b9c2;max-width:62ch}
+#stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px}
+#stats b{display:block;font-size:26px;line-height:1.1;color:#fff}
+#stats span{color:#b9b9c2;font-size:14px}
+</style>
+<header><div class="wrap">
+  <h1>Mi historial de vídeos</h1>
+  <p id="lead">Carga tu exportación de Google Takeout y tendrás aquí todo lo que has visto, con reproductor en cada miniatura.</p>
+  <div id="stats"></div>
+</div></header>
+
+<style>
+#drop{margin:22px auto;border:2px dashed var(--line);border-radius:16px;padding:24px;background:var(--card)}
+#drop.over{border-color:var(--acc)}
+#drop h2{margin:0 0 8px;font-size:22px}
+#drop ol{margin:8px 0 16px;padding-left:22px;color:var(--mute)}
+#drop .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#msg{color:var(--mute);font-size:14px}
+</style>
+<section class="wrap"><div id="drop">
+  <h2>Cargar historial</h2>
+  <ol>
+    <li>Entra en <a href="https://takeout.google.com/" target="_blank" rel="noopener">takeout.google.com</a>, desmarca todo y marca solo el producto de <b>vídeos y música</b>.</li>
+    <li>En las opciones de datos incluidos deja solo <b>historial</b>; en «Varios formatos» elige <b>JSON</b> para el historial (HTML también vale).</li>
+    <li>Arrastra aquí el <b>.zip</b> tal cual, o el archivo <b>historial-de-reproducciones.html</b> (watch-history) de la carpeta «historial». El archivo <i>archive_browser.html</i> es solo el índice y no sirve.</li>
+  </ol>
+  <div class="row">
+    <label><button class="pri" type="button" id="pick">Elegir archivo</button></label>
+    <input type="file" id="file" accept=".zip,.json,.html,.htm" hidden>
+    <button type="button" id="clear" hidden>Borrar datos</button>
+    <span id="msg"></span>
+  </div>
+</div></section>
+
+<style>
+#bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0}
+#bar .wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#q{flex:1 1 220px}
+#ch{flex:0 1 240px}
+#bar label{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--mute)}
+#bar input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--acc)}
+@media(max-width:900px){#bar{position:static}}
+</style>
+<nav id="bar" hidden><div class="wrap">
+  <input id="q" type="search" placeholder="Buscar título o canal" aria-label="Buscar">
+  <select id="ch" aria-label="Canal"></select>
+  <label><input type="checkbox" id="uniq"> Sin repetidos</label>
+  <label><input type="checkbox" id="music" checked> Incluir música</label>
+</div></nav>
+
+<style>
+main{padding:18px 0 40px}
+h3.day{font-size:15px;color:var(--mute);margin:26px 0 10px;font-weight:600}
+h3.day:first-child{margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:18px 16px}
+.card{background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.media{position:relative;aspect-ratio:16/9;background:#000;border:0;padding:0;border-radius:0;width:100%;display:block;min-height:0}
+.media img{width:100%;height:100%;object-fit:cover;display:block}
+.media .play{position:absolute;inset:auto auto 10px 10px;width:46px;height:46px;border-radius:50%;background:rgba(0,0,0,.72);display:grid;place-items:center}
+.media .play::after{content:"";border-left:15px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent;margin-left:4px}
+.media:hover .play{background:var(--acc)}
+.media iframe{width:100%;height:100%;border:0;display:block}
+.info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}
+.info .t{font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.info .m{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 10px}
+.info a{color:inherit}
+.info .n{color:var(--acc);font-weight:600}
+#more{display:block;margin:28px auto 0}
+#empty{color:var(--mute);text-align:center;padding:30px 0}
+footer{color:var(--mute);font-size:13px;padding:0 0 30px}
+</style>
+<main class="wrap">
+  <div id="list"></div>
+  <p id="empty" hidden>Nada coincide con el filtro.</p>
+  <button type="button" id="more" hidden>Ver más</button>
+</main>
+<footer class="wrap">Todo se procesa en tu navegador; el archivo no se sube a ningún sitio. Los vídeos se reproducen con el reproductor de privacidad mejorada.</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STEP=60;
+let all=[],view=[],shown=0,playing=null;
+
+/* ---------- parseo ---------- */
+const vid=u=>{if(!u)return null;const m=String(u).match(/[?&]v=([\w-]{11})/)||String(u).match(/youtu\.be\/([\w-]{11})/)||String(u).match(/shorts\/([\w-]{11})/);return m?m[1]:null};
+const strip=t=>String(t||'').replace(/^(Has visto|Watched|Viste|Has escuchado)\s+/i,'').trim();
+
+function fromJSON(arr){
+  const out=[];
+  for(const e of arr){
+    const id=vid(e.titleUrl);
+    if(!id)continue;
+    if((e.details||[]).some(d=>/ads/i.test(d.name||'')))continue;
+    const s=(e.subtitles||[])[0]||{};
+    out.push({id,title:strip(e.title),ch:s.name||'',chUrl:s.url||'',t:e.time?Date.parse(e.time):null,raw:'',music:/music/i.test(e.header||'')});
+  }
+  return out;
+}
+const MES={ene:0,feb:1,mar:2,abr:3,may:4,jun:5,jul:6,ago:7,sep:8,sept:8,oct:9,nov:10,dic:11,jan:0,apr:3,aug:7,dec:11};
+function esDate(r){
+  let m=String(r).match(/(\d{1,2})\s+(?:de\s+)?([a-zé]+)\.?\s+(?:de\s+)?(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/i);
+  if(m&&MES[m[2].slice(0,4).toLowerCase()]===undefined&&MES[m[2].slice(0,3).toLowerCase()]===undefined)m=null;
+  if(!m){const d=Date.parse(r);return isNaN(d)?null:d}
+  const k=m[2].toLowerCase(),mo=MES[k.slice(0,4)]??MES[k.slice(0,3)];
+  return new Date(+m[3],mo,+m[1],+m[4],+m[5],+(m[6]||0)).getTime();
+}
+function fromHTML(txt){
+  const doc=new DOMParser().parseFromString(txt,'text/html');
+  const out=[];
+  for(const cell of doc.querySelectorAll('.outer-cell')){
+    const c=cell.querySelector('.content-cell');if(!c)continue;
+    const a=[...c.querySelectorAll('a')];
+    const id=vid(a[0]&&a[0].href);if(!id)continue;
+    if(/Google Ads|anuncios/i.test(cell.textContent))continue;
+    const parts=[...c.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).filter(Boolean);
+    const head=cell.querySelector('.header-cell');
+    const raw=parts[parts.length-1]||'';
+    out.push({id,title:a[0].textContent.trim(),ch:a[1]?a[1].textContent.trim():'',chUrl:a[1]?a[1].href:'',t:esDate(raw),raw,music:/music/i.test(head?head.textContent:'')});
+  }
+  return out;
+}
+
+/* ---------- guardado local ---------- */
+function idb(){return new Promise((ok,ko)=>{try{const r=indexedDB.open('ythist',1);r.onupgradeneeded=()=>r.result.createObjectStore('d');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}catch(e){ko(e)}})}
+async function save(v){try{const db=await idb();db.transaction('d','readwrite').objectStore('d').put(v,'h')}catch(e){}}
+async function load(){try{const db=await idb();return await new Promise(ok=>{const r=db.transaction('d').objectStore('d').get('h');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)})}catch(e){return null}}
+
+/* ---------- carga de archivo ---------- */
+async function handle(f){
+  if(!f)return;
+  $('#msg').textContent='Leyendo '+f.name+' ('+(f.size/1048576).toFixed(1)+' MB)…';
+  try{
+    let txt;
+    if(/\.zip$/i.test(f.name)){
+      if(!window.JSZip)throw new Error('no se ha podido cargar el lector de .zip; descomprímelo y elige el historial');
+      const z=await JSZip.loadAsync(f);
+      const e=Object.values(z.files).find(x=>!x.dir&&/(historial-de-reproducciones|watch-history)\.(json|html)$/i.test(x.name));
+      if(!e){$('#msg').textContent='El .zip no contiene el historial de reproducciones.';return}
+      txt=await e.async('string');
+    }else txt=await f.text();
+    if(/archive_browser/i.test(f.name)){$('#msg').textContent='Ese es el índice de la exportación. Elige historial-de-reproducciones.html o el .zip.';return}
+    let items;
+    if(/^\s*\[/.test(txt))items=fromJSON(JSON.parse(txt));
+    else items=fromHTML(txt);
+    if(!items.length){$('#msg').textContent='No he encontrado vídeos en ese archivo. ¿Es watch-history?';return}
+    all=items;await save(all);start();
+    $('#msg').textContent=all.length.toLocaleString('es')+' visualizaciones cargadas.';
+  }catch(e){$('#msg').textContent='No he podido leer el archivo: '+e.message}
+}
+$('#pick').onclick=()=>$('#file').click();
+$('#file').onchange=e=>handle(e.target.files[0]);
+const dz=$('#drop');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>handle(e.dataTransfer.files[0]));
+$('#clear').onclick=async()=>{all=[];await save(null);location.reload()};
+
+/* ---------- vista ---------- */
+const dayFmt=new Intl.DateTimeFormat('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const timeFmt=new Intl.DateTimeFormat('es',{hour:'2-digit',minute:'2-digit'});
+const dayKey=x=>x.t?dayFmt.format(new Date(x.t)):(x.raw||'Sin fecha').replace(/,?\s*\d{1,2}:\d{2}.*$/,'');
+
+function start(){
+  $('#bar').hidden=false;$('#clear').hidden=false;
+  $('#lead').textContent='Toca cualquier miniatura para reproducir el vídeo aquí mismo.';
+  const counts=new Map(),views=new Map();
+  for(const x of all){counts.set(x.ch,(counts.get(x.ch)||0)+1);views.set(x.id,(views.get(x.id)||0)+1)}
+  all.forEach(x=>x.n=views.get(x.id));
+  const top=[...counts].filter(c=>c[0]).sort((a,b)=>b[1]-a[1]);
+  $('#ch').innerHTML='<option value="">Todos los canales</option>'+top.map(([c,n])=>`<option value="${esc(c)}">${esc(c)} (${n})</option>`).join('');
+  const ts=all.map(x=>x.t).filter(Boolean);
+  const since=ts.length?new Intl.DateTimeFormat('es',{month:'short',year:'numeric'}).format(new Date(Math.min(...ts))):'';
+  $('#stats').innerHTML=[[all.length,'visualizaciones'],[views.size,'vídeos distintos'],[top.length,'canales'],...(since?[[since,'desde']]:[])]
+    .map(([v,l])=>`<div><b>${esc(typeof v==='number'?v.toLocaleString('es'):v)}</b><span>${l}</span></div>`).join('');
+  filter();
+}
+
+function filter(){
+  const q=$('#q').value.trim().toLowerCase(),ch=$('#ch').value,uniq=$('#uniq').checked,mus=$('#music').checked;
+  const seen=new Set();
+  view=all.filter(x=>{
+    if(!mus&&x.music)return false;
+    if(ch&&x.ch!==ch)return false;
+    if(q&&!(x.title.toLowerCase().includes(q)||x.ch.toLowerCase().includes(q)))return false;
+    if(uniq){if(seen.has(x.id))return false;seen.add(x.id)}
+    return true;
+  });
+  stop();shown=0;$('#list').innerHTML='';lastDay=null;grid=null;more();
+}
+
+let lastDay=null,grid=null;
+function card(x,i){
+  const when=x.t?timeFmt.format(new Date(x.t)):'';
+  return `<article class="card">
+    <button class="media" type="button" data-i="${i}" aria-label="Reproducir ${esc(x.title)}">
+      <img loading="lazy" alt="" src="https://i.ytimg.com/vi/${x.id}/mqdefault.jpg"><span class="play"></span>
+    </button>
+    <div class="info">
+      <a class="t" href="https://www.youtube.com/watch?v=${x.id}" target="_blank" rel="noopener">${esc(x.title)}</a>
+      <div class="m">${x.ch?(x.chUrl?`<a href="${esc(x.chUrl)}" target="_blank" rel="noopener">${esc(x.ch)}</a>`:esc(x.ch)):'<span>Canal desconocido</span>'}
+      ${when?`<span>${when}</span>`:''}${x.n>1?`<span class="n">Visto ${x.n} veces</span>`:''}</div>
+    </div></article>`;
+}
+function more(){
+  const list=$('#list'),end=Math.min(shown+STEP,view.length);
+  for(let i=shown;i<end;i++){
+    const x=view[i],d=dayKey(x);
+    if(d!==lastDay){
+      const h=document.createElement('h3');h.className='day';h.textContent=d.charAt(0).toUpperCase()+d.slice(1);
+      grid=document.createElement('div');grid.className='grid';
+      list.append(h,grid);lastDay=d;
+    }
+    grid.insertAdjacentHTML('beforeend',card(x,i));
+  }
+  shown=end;
+  $('#more').hidden=shown>=view.length;
+  $('#more').textContent='Ver más ('+(view.length-shown).toLocaleString('es')+' restantes)';
+  $('#empty').hidden=view.length>0;
+}
+
+/* ---------- reproductor ---------- */
+function stop(){
+  if(!playing)return;
+  const {el,html}=playing;el.outerHTML=html;playing=null;
+}
+$('#list').addEventListener('click',e=>{
+  const b=e.target.closest('button.media');if(!b)return;
+  stop();
+  const x=view[+b.dataset.i];
+  const box=document.createElement('div');box.className='media';
+  const f=document.createElement('iframe');
+  f.src=`https://www.youtube-nocookie.com/embed/${x.id}?autoplay=1&rel=0&playsinline=1`;
+  f.title=x.title;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';
+  f.allowFullscreen=true;f.referrerPolicy='strict-origin-when-cross-origin';
+  box.append(f);
+  const html=b.outerHTML;b.replaceWith(box);
+  playing={el:box,html};
+});
+$('#more').onclick=more;
+let tq;$('#q').addEventListener('input',()=>{clearTimeout(tq);tq=setTimeout(filter,200)});
+['#ch','#uniq','#music'].forEach(s=>$(s).addEventListener('change',filter));
+
+load().then(d=>{if(d&&d.length){all=d;start();$('#msg').textContent='Historial guardado en este navegador.'}});
+}
+</script>
+</body>
+</html>
